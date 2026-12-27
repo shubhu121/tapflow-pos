@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { parseDiscoveryIni, consolePortFromSerial, discoverGrpcPort } from '../emulator/discovery'
+import { parseDiscoveryIni, consolePortFromSerial, discoverGrpcPort, runningDirs } from '../emulator/discovery'
 
 // A real emulator discovery .ini (trimmed).
 const SAMPLE = `emulator.build=15507667
@@ -72,5 +72,82 @@ describe('discoverGrpcPort', () => {
   it('returns null for a missing directory or non-emulator serial', () => {
     expect(discoverGrpcPort('emulator-5554', '/no/such/dir')).toBeNull()
     expect(discoverGrpcPort('physical-device')).toBeNull()
+  })
+
+  it('reads a later directory when the first has no match', () => {
+    const empty = makeRunningDir({})
+    const dir = makeRunningDir({ 'pid_300.ini': 'port.serial=5560\ngrpc.port=8560\n' })
+    expect(discoverGrpcPort('emulator-5560', [empty, dir])).toBe(8560)
+  })
+})
+
+describe('runningDirs', () => {
+  const none = () => false
+
+  it('resolves the macOS root the emulator writes to', () => {
+    const dirs = runningDirs({ platform: 'darwin', env: { HOME: '/Users/me' }, home: '/Users/me', exists: none })
+    expect(dirs[0]).toBe(path.join('/Users/me', 'Library', 'Caches', 'TemporaryItems', 'avd', 'running'))
+  })
+
+  it('resolves XDG_RUNTIME_DIR on Linux, then /run/user/<uid>, then the user directory', () => {
+    const dirs = runningDirs({
+      platform: 'linux',
+      env: { XDG_RUNTIME_DIR: '/run/user/1000' },
+      home: '/home/me',
+      uid: 1000,
+      exists: (c) => c === '/run/user/1000',
+    })
+    expect(dirs).toEqual([
+      path.join('/run/user/1000', 'avd', 'running'),
+      path.join('/home/me', '.android', 'avd', 'running'),
+    ])
+  })
+
+  it('falls back to /run/user/<uid> when XDG_RUNTIME_DIR is not set', () => {
+    const dirs = runningDirs({ platform: 'linux', env: {}, home: '/home/me', uid: 501, exists: (c) => c === '/run/user/501' })
+    expect(dirs[0]).toBe(path.join('/run/user/501', 'avd', 'running'))
+  })
+
+  it('resolves %LOCALAPPDATA%\\Temp on Windows, whatever case the variable has', () => {
+    const dirs = runningDirs({
+      platform: 'win32',
+      env: { LocalAppData: 'C:\\Users\\me\\AppData\\Local' },
+      home: 'C:\\Users\\me',
+      exists: none,
+    })
+    expect(dirs[0]).toBe(path.join('C:\\Users\\me\\AppData\\Local', 'Temp', 'avd', 'running'))
+  })
+
+  it('also looks in TEMP/TMP on Windows, which a redirected temp directory moves', () => {
+    const dirs = runningDirs({
+      platform: 'win32',
+      env: { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local', TEMP: 'D:\\tmp' },
+      home: 'C:\\Users\\me',
+      tmp: 'C:\\Users\\me\\AppData\\Local\\Temp',
+      exists: none,
+    })
+    expect(dirs).toContain(path.join('D:\\tmp', 'avd', 'running'))
+    expect(dirs).toContain(path.join('C:\\Users\\me\\AppData\\Local\\Temp', 'avd', 'running'))
+  })
+
+  it('falls back to the emulator user directory when the platform root is unset', () => {
+    const dirs = runningDirs({ platform: 'linux', env: {}, home: '/home/me', uid: undefined, exists: none })
+    expect(dirs).toEqual([path.join('/home/me', '.android', 'avd', 'running')])
+  })
+
+  it('honours ANDROID_EMULATOR_HOME, and the prefs roots as <root>/.android when that exists', () => {
+    expect(runningDirs({ platform: 'linux', env: { ANDROID_EMULATOR_HOME: '/opt/emu' }, home: '/home/me', exists: none })[0])
+      .toBe(path.join('/opt/emu', 'avd', 'running'))
+    expect(runningDirs({
+      platform: 'linux', env: { ANDROID_SDK_HOME: '/opt/sdk' }, home: '/home/me', exists: (c) => c === path.join('/opt/sdk', '.android'),
+    })[0]).toBe(path.join('/opt/sdk', '.android', 'avd', 'running'))
+    expect(runningDirs({ platform: 'linux', env: { ANDROID_SDK_HOME: '/opt/sdk' }, home: '/home/me', exists: none })[0])
+      .toBe(path.join('/opt/sdk', 'avd', 'running'))
+  })
+
+  it('puts TAPFLOW_EMULATOR_RUNNING_DIR first', () => {
+    const dirs = runningDirs({ platform: 'linux', env: { TAPFLOW_EMULATOR_RUNNING_DIR: '/custom/running', XDG_RUNTIME_DIR: '/run/user/1000' }, home: '/home/me', exists: none })
+    expect(dirs[0]).toBe('/custom/running')
+    expect(dirs).toContain(path.join('/run/user/1000', 'avd', 'running'))
   })
 })

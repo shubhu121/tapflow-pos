@@ -216,7 +216,7 @@ describe('cmdFlowRun exit codes (#543)', () => {
       const leaveAt = mocks.leaveSession.mock.invocationCallOrder[0]!
       expect(leaveAt).toBeGreaterThan(mocks.bootDevice.mock.invocationCallOrder[0]!)
       expect(leaveAt).toBeLessThan(mocks.joinSession.mock.invocationCallOrder[1]!)
-      expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^waiting \d+s: another device is booting on this Mac$/))
+      expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^waiting \d+s: another device is booting on the same machine$/))
       expect(process.exitCode ?? 0).toBe(0)
     })
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-vi.mock('@tapflowio/ios-agent', () => ({ isAudioSupported: vi.fn(() => false), requestAudioPermission: vi.fn() }))
+vi.mock('@tapflowio/audiotap-helper', () => ({ isAudioSupported: vi.fn(() => false), requestAudioPermission: vi.fn() }))
 vi.mock('../../lib/setup-android-windows.js', () => ({
   runSetupAndroidWindows: vi.fn(async () => [{ label: 'windows path', ok: true }]),
   realWindowsDeps: vi.fn(() => ({ fake: true })),

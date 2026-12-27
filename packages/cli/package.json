@@ -56,12 +56,15 @@
     "@clack/prompts": "^1.9.0",
     "@tapflowio/agent-core": "workspace:*",
     "@tapflowio/android-agent": "workspace:*",
+    "@tapflowio/audiotap-helper": "workspace:*",
     "@tapflowio/flow-runner": "workspace:*",
-    "@tapflowio/ios-agent": "workspace:*",
     "@tapflowio/relay": "workspace:*",
     "cac": "^6.7.14",
     "ws": "^8.23.3",
     "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "@tapflowio/ios-agent": "workspace:*"
   },
   "devDependencies": {
     "@tapflowio/protocol": "workspace:*",

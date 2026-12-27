@@ -4,7 +4,7 @@
   <h3>Self-hosted mobile app testing for the whole team — manually, with AI agents, or in CI</h3>
 
   <p>
-    Run iOS simulators and Android emulators on Macs you already own. Your team can test apps directly in the browser, let AI agents control devices through MCP, and turn both manual and AI-driven tests into reusable flows that run in CI without an AI model.<br />
+    Run iOS simulators on a Mac and Android emulators on any machine — Mac, Windows or Linux. Your team can test apps directly in the browser, let AI agents control devices through MCP, and turn both manual and AI-driven tests into reusable flows that run in CI without an AI model.<br />
     Builds, streams, and recordings stay on infrastructure you control.
   </p>
 
@@ -66,7 +66,7 @@ Testing a mobile build takes a simulator, an emulator or a device, and most of a
 | Appetize / BrowserStack | Recurring cost, and app builds are uploaded to a third-party cloud |
 | Physical devices | Cost, availability, OS coverage, management overhead |
 | Xcode / Android Studio | Each teammate needs a Mac and a full mobile toolchain |
-| **tapflow** | Runs on Macs you already own, and your team tests from a browser |
+| **tapflow** | Runs on the machines you already own — Android on any of them, iOS on a Mac — and your team tests from a browser |
 
 ## Three ways to test
 
@@ -79,18 +79,26 @@ Testing a mobile build takes a simulator, an emulator or a device, and most of a
 ## How it works
 
 ```text
-Browser · AI agent · CI  ←──→  Relay + dashboard  ←── outbound ──  Agent on each Mac
-                               (Mac, Linux, Docker)                (iOS · Android)
+Browser · AI agent · CI  ←──→  Relay + dashboard  ←── outbound ──  Agent on each device host
+                               (Mac, Linux, Windows, Docker)       (iOS · Android)
 ```
 
 - The **relay** serves the dashboard, stores builds, and passes video and input between people and devices.
-- An **agent** runs on each Mac with simulators or emulators. It dials out to the relay, so that Mac needs no inbound firewall rule, and it injects iOS touch directly, without WebDriverAgent.
+- An **agent** runs on each machine that has simulators or emulators: a Mac for iOS and Android, a Windows or Linux PC for Android. It dials out to the relay, so that machine needs no inbound firewall rule, and it injects iOS touch directly, without WebDriverAgent.
 
 tapflow is not a device farm, and it does not replace Xcode or Android Studio. It makes the simulators and emulators you already run available to the rest of the team. [VISION.md](https://github.com/jo-duchan/tapflow/blob/main/VISION.md) says where it is heading.
 
 ## Quick Start
 
-On a Mac:
+No Mac? Install it on Linux or Windows and run Android:
+
+```sh
+npm install -g tapflow
+tapflow setup android   # installs a JDK, the Android SDK and the AVDs
+tapflow start --platform android
+```
+
+On a Mac, for iOS and Android together:
 
 ```sh
 npm install -g tapflow
@@ -108,10 +116,10 @@ Next: [invite your team](https://www.tapflow.dev/operate/team-and-roles) · [con
 |-----------|-------------|
 | **Relay** | macOS, Linux or Windows on x64 or arm64, Node.js ≥ 22.14. Or Docker |
 | **iOS agent** | Apple silicon Mac, macOS 26 or 27, Xcode 26 or 27 with an iOS Simulator runtime, Node.js ≥ 22.14 |
-| **Android agent** | Mac, Java, Android SDK with an AVD, Node.js ≥ 22.14. Windows (x64) is community-supported |
+| **Android agent** | macOS, Windows (x64) or Linux (x64), Java, Android SDK with an AVD, Node.js ≥ 22.14 |
 | **Browser** | A current version of Chrome, Firefox, Safari or Edge |
 
-The maintainers do not test on Windows, and starting and streaming an emulator there has not been verified. See [Requirements](https://www.tapflow.dev/operate/requirements).
+Android on Windows and Linux needs no Mac and no Xcode. iOS does: Xcode and the iOS Simulator are Apple-only, so one Mac somewhere in the team runs them, and everyone else tests iOS from the browser. See [Requirements](https://www.tapflow.dev/operate/requirements).
 
 ## Self-hosting and security
 
@@ -128,7 +136,7 @@ docker run -d --restart unless-stopped -p 4000:4000 -v tapflow-data:/app/.tapflo
 
 The two admin variables create the first account. Sign in with them at `http://<relay-host-ip>:4000`.
 
-On each Mac, install and set up tapflow (the first two Quick Start commands), then connect it with an [Agent-type token](https://www.tapflow.dev/operate/agents#remote-relay-authentication) that an Admin creates in **Settings → Tokens**:
+On each machine that runs devices, install and set up tapflow (the first two Quick Start commands), then connect it with an [Agent-type token](https://www.tapflow.dev/operate/agents#remote-relay-authentication) that an Admin creates in **Settings → Tokens**:
 
 ```sh
 tapflow agent start --relay ws://<relay-host-ip>:4000 --token <agent-token>

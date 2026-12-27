@@ -22,7 +22,10 @@ vi.mock('@tapflowio/relay', () => ({
 
   config: { local: { port: 4000, dataDir: '/tmp/tapflow-test', wsBackpressureBytes: 1048576, trustedProxies: [], tunnelPort: null }, relay: { url: null }, tunnel: null, tls: undefined, agent: { lean: false } },
 }))
-vi.mock('@tapflowio/ios-agent', () => ({ requestAudioPermission: vi.fn(), isAudioSupported: vi.fn(() => true) }))
+// Loaded by `registerAgentPlatforms` on a Mac, where it would otherwise register the real iOS
+// platform over the fakes below. Its audio helpers now come from `@tapflowio/audiotap-helper`.
+vi.mock('@tapflowio/ios-agent', () => ({}))
+vi.mock('@tapflowio/audiotap-helper', () => ({ requestAudioPermission: vi.fn(), isAudioSupported: vi.fn(() => true) }))
 vi.mock('@tapflowio/android-agent', () => ({}))
 
 const mockTunnel = { stop: vi.fn() }

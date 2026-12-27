@@ -167,7 +167,7 @@ export function createCli(): CAC {
     .option('--timeout <seconds>', 'Default per-selector wait (default: 10)')
     .option('--service-tier <tier>', 'Services the device boots with: stock, lean or slim (iOS 18.5+; default: the agent\'s setting)')
     .option('--keep <features>', 'Features to keep on under --service-tier (comma-separated, e.g. push,photos)')
-    .option('--admission-timeout <seconds>', 'How long to wait while another device boots on the same Mac, or the Mac is over its CPU or memory limit (default: 600)')
+    .option('--admission-timeout <seconds>', 'How long to wait while another device boots on the same machine, or that machine is over its CPU or memory limit (default: 600)')
     .option('--no-record', 'Do not record this run on the relay')
     .option('--no-reset', 'Keep what earlier runs left on the device (by default the run resets app data, keychain, privacy grants, pasteboard and location)')
     .option('--include-tags <tags>', 'Run only flows tagged with at least one of these (comma-separated)')

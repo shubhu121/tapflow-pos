@@ -1,4 +1,5 @@
 import { execFile, spawn, spawnSync } from 'child_process'
+import { readdirSync } from 'node:fs'
 import { promisify } from 'util'
 import { createLogger, PlatformError } from '@tapflowio/agent-core'
 import { getAdbPath, getEmulatorPath } from './sdk.js'
@@ -9,6 +10,8 @@ const logger = createLogger('android-agent:emulator')
 export interface EmulatorLaunchOpts {
   // Opt-in audio output; default off keeps `-no-audio` so the video-only path is unchanged.
   audio?: boolean
+  // `-gpu` mode. `host` unless `defaultGpuMode` says otherwise (a Linux host with no display and no GPU).
+  gpu?: string
   // Full reset (#447) — wipe `userdata` before booting, the counterpart to iOS's `simctl erase`.
   // `-no-snapshot` below is **not** this: it is a cold boot, which skips the snapshot and keeps
   // userdata, so nothing here erased anything until this flag existed.
@@ -23,6 +26,62 @@ export interface EmulatorLaunchOpts {
  *  (it just does not mute) and unsafe for Full reset (it wipes nothing and says it did). */
 export type EmulatorProbe = { state: 'running'; pid: number } | { state: 'gone' } | { state: 'unknown' }
 
+/** What a process lookup runs, so the Windows path can be exercised on any host. */
+export interface ProbeDeps {
+  platform?: NodeJS.Platform
+  run?: typeof spawnSync
+}
+
+/** How long a process lookup may take before it counts as "could not look". */
+const PROBE_TIMEOUT_MS = 10_000
+
+// Windows has no pgrep, and neither tasklist nor wmic reports a command line (wmic is also gone from
+// current Windows 11). CIM does, so the query asks for every qemu process and the match happens
+// here. -EncodedCommand carries the script as base64 UTF-16LE, which keeps a name holding quotes,
+// dollars or backticks out of PowerShell's parser entirely.
+const WINDOWS_PROCESS_QUERY =
+  // Redirected stdout arrives in the console code page otherwise, and a non-ASCII AVD name in a command
+  // line would not match the pattern below — which reads as "gone" while qemu is still holding the AVD.
+  '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; ' +
+  "$ErrorActionPreference='SilentlyContinue'; " +
+  'Get-CimInstance Win32_Process | Where-Object { $_.Name -like ' + "'qemu*'" + ' } | ' +
+  'ForEach-Object { $_.ProcessId.ToString() + [char]9 + $_.CommandLine }'
+
+function windowsProcessQuery(): { file: string; args: string[] } {
+  return {
+    file: 'powershell.exe',
+    args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WINDOWS_PROCESS_QUERY, 'utf16le').toString('base64')],
+  }
+}
+
+/**
+ * The `-gpu` mode to launch with: `host`, except on a Linux host with no display and no GPU, where
+ * the emulator's host GL has nothing to create a context on and the process exits at startup.
+ * `TAPFLOW_ANDROID_GPU` overrides both.
+ */
+export function defaultGpuMode(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  hasRenderNode: () => boolean = linuxHasRenderNode,
+): string {
+  const override = env['TAPFLOW_ANDROID_GPU']
+  if (override) return override
+  if (platform !== 'linux') return 'host'
+  return hasRenderNode() ? 'host' : 'swiftshader_indirect'
+}
+
+/**
+ * Whether this host has a GPU render node, which is what `-gpu host` needs. A display variable is not
+ * it: Xvfb, a VNC session and X-forwarding all set one over a machine with no GPU at all.
+ */
+function linuxHasRenderNode(): boolean {
+  try {
+    return readdirSync('/dev/dri').some((name) => name.startsWith('renderD'))
+  } catch {
+    return false
+  }
+}
+
 /**
  * Ask whether a qemu process is holding this AVD, keeping "no" and "cannot tell" apart.
  *
@@ -30,7 +89,7 @@ export type EmulatorProbe = { state: 'running'; pid: number } | { state: 'gone' 
  * **1**, which is an answer; a `pgrep` that cannot run, or that fails for its own reasons, reports
  * nothing usable at all, which is not.
  */
-export function probeEmulator(avdName: string): EmulatorProbe {
+export function probeEmulator(avdName: string, deps: ProbeDeps = {}): EmulatorProbe {
   // `spawnSync` rather than `execFileSync`, which is the same call plus a throw: the two outcomes
   // this has to separate arrive as `status` and `error`, and turning both into one exception only
   // to reconstruct the difference from its properties loses information on the way.
@@ -45,7 +104,9 @@ export function probeEmulator(avdName: string): EmulatorProbe {
   // sent (`device:shutdown` validates it only as a string), and a throw there answered nothing at all.
   if (avdName.includes('\0')) return { state: 'unknown' }
   const esc = avdName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const r = spawnSync(
+  const run = deps.run ?? spawnSync
+  if ((deps.platform ?? process.platform) === 'win32') return probeWindows(esc, run)
+  const r = run(
     'pgrep',
     // `emulator @Name` reaches qemu as `@Name`, with no `-avd` (measured 2026-12-11): without that form a running
     // emulator started so read as gone, and a Full reset would wipe under it.
@@ -65,6 +126,27 @@ export function probeEmulator(avdName: string): EmulatorProbe {
   // `> 0` and not merely finite: `process.kill(0, …)` signals the caller's whole process group.
   const pid = parseInt((r.stdout ?? '').trim().split('\n')[0] ?? '', 10)
   return Number.isInteger(pid) && pid > 0 ? { state: 'running', pid } : { state: 'unknown' }
+}
+
+/**
+ * The Windows half of the probe: one CIM query, then the same "is this AVD's qemu" question asked of
+ * each command line. The name may be quoted there (`-avd "Pixel 7"`), which the POSIX pattern cannot
+ * allow for. No output with a clean exit is "gone" — the query ran and matched nothing; an error or a
+ * non-zero exit is "cannot tell", exactly as with pgrep.
+ */
+function probeWindows(esc: string, run: typeof spawnSync): EmulatorProbe {
+  const { file, args } = windowsProcessQuery()
+  const r = run(file, args, { encoding: 'utf8', timeout: PROBE_TIMEOUT_MS, windowsHide: true })
+  if (r.error || r.status === null || r.status !== 0) return { state: 'unknown' }
+  const pattern = new RegExp(`(?:^|\\s)(?:-avd\\s|@)"?${esc}"?(?:\\s|$)`)
+  for (const line of (r.stdout ?? '').split(/\r?\n/)) {
+    const tab = line.indexOf('\t')
+    if (tab < 0) continue
+    const pid = parseInt(line.slice(0, tab), 10)
+    if (!Number.isInteger(pid) || pid <= 0) continue
+    if (pattern.test(line.slice(tab + 1))) return { state: 'running', pid }
+  }
+  return { state: 'gone' }
 }
 
 /**
@@ -113,7 +195,7 @@ export function stopEmulatorProcess(avdName: string): boolean {
 export function buildEmulatorArgs(avdName: string, grpcPort?: number, opts?: EmulatorLaunchOpts): string[] {
   const args = ['-avd', avdName]
   if (!opts?.audio) args.push('-no-audio')
-  args.push('-no-snapshot', '-no-window', '-gpu', 'host')
+  args.push('-no-snapshot', '-no-window', '-gpu', opts?.gpu ?? 'host')
   if (opts?.wipeData) args.push('-wipe-data')
   if (grpcPort !== undefined) args.push('-grpc', String(grpcPort))
   return args
@@ -124,7 +206,7 @@ export class EmulatorLauncher {
    *  (`-grpc <port>`) for host-side screen capture + input — the same trust boundary as
    *  scrcpy's localhost ADB. Verified to work under `-no-window` headless. */
   launch(avdName: string, grpcPort?: number, opts?: EmulatorLaunchOpts): void {
-    const args = buildEmulatorArgs(avdName, grpcPort, opts)
+    const args = buildEmulatorArgs(avdName, grpcPort, { ...opts, gpu: opts?.gpu ?? defaultGpuMode() })
     const proc = spawn(getEmulatorPath(), args, {
       detached: true,
       stdio: 'ignore',
@@ -209,7 +291,9 @@ export class EmulatorLauncher {
           'so it could not be wiped and relaunched.',
         )
       }
-      await new Promise((r) => setTimeout(r, 200))
+      // Every poll is a process lookup. On Windows that is a PowerShell start and a WMI query, so the
+      // interval is longer there; the wait is bounded by EXIT_TIMEOUT_MS either way.
+      await new Promise((r) => setTimeout(r, process.platform === 'win32' ? 1_000 : 200))
     }
   }
 

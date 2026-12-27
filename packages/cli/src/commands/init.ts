@@ -195,7 +195,7 @@ async function promptTls(): Promise<TlsConfig | null> {
   }
 
   const domain = await text({
-    message: 'Domain for tapflow (its A record points to this Mac on the LAN)',
+    message: 'Domain for tapflow (its A record points to this machine on the LAN)',
     placeholder: 'tap.yourcompany.com',
     validate: (v) => (!v?.trim() ? 'Required' : undefined),
   })
@@ -358,7 +358,7 @@ export async function cmdInitConfig(opts: InitConfigOptions): Promise<void> {
       }
     }
   } else if (tls?.mode === 'import-cert') {
-    lines.push('HTTPS: import-cert. Ensure the cert/key paths exist on this Mac.')
+    lines.push('HTTPS: import-cert. Ensure the cert/key paths exist on this machine.')
   }
   if (hasLegacyDataDir) {
     lines.push(`Legacy .tapflow-data/ found — run \`tapflow migrate data-dir\` first, then add any DNS tokens to ${path.join(UNIFIED_DATA_DIR, '.env')}.`)

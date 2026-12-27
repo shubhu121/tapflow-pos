@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { AgentRegistry } from '@tapflowio/agent-core'
 import { describeConnectError } from '@tapflowio/flow-runner'
 import { config, assertInstallDir } from '@tapflowio/relay'
-import { requestAudioPermission, isAudioSupported } from '@tapflowio/ios-agent'
-import '@tapflowio/android-agent'
+import { requestAudioPermission, isAudioSupported } from '@tapflowio/audiotap-helper'
+import { registerAgentPlatforms } from '../lib/platforms.js'
 import { banner, createSpinner } from '../lib/print.js'
 import { claimAgentSlot, claimPath } from '../lib/agent-singleton.js'
 
@@ -24,6 +24,7 @@ const relayUrlSchema = z
 
 export async function cmdAgentStart(opts: AgentStartOptions): Promise<void> {
   assertInstallDir()
+  await registerAgentPlatforms()
   const rawRelay = opts.relay ?? DEFAULT_RELAY
   const relayResult = relayUrlSchema.safeParse(rawRelay)
   if (!relayResult.success) {
@@ -51,7 +52,9 @@ export async function cmdAgentStart(opts: AgentStartOptions): Promise<void> {
 
   if (platformsToRun.length === 0) {
     banner('error', 'NO PLATFORM AVAILABLE', [
-      'No iOS simulator or Android adb found.',
+      process.platform === 'darwin'
+        ? 'No iOS simulator or Android adb found.'
+        : 'No Android device found. iOS needs a Mac; this machine can run Android only.',
       'Run `tapflow doctor` to diagnose.',
     ])
     process.exit(1)
@@ -85,13 +88,13 @@ export async function cmdAgentStart(opts: AgentStartOptions): Promise<void> {
       // hunting for a process that does not exist.
       if (claim.reason === 'stale-claim') {
         banner('error', 'CLAIM LEFT BY ANOTHER ACCOUNT', [
-          `No tapflow ${platform} agent is running, but a claim on this Mac was left by a different`,
-          `macOS account and cannot be cleared from here. Remove ${claimPath(platform)} as that`,
+          `No tapflow ${platform} agent is running, but a claim on this machine was left by a different`,
+          `user account and cannot be cleared from here. Remove ${claimPath(platform)} as that`,
           'user, or from an account that can.',
         ])
       } else {
         banner('error', 'AGENT ALREADY RUNNING', [
-          `A tapflow ${platform} agent is already running on this Mac.`,
+          `A tapflow ${platform} agent is already running on this machine.`,
           'One agent per platform manages every simulator here, so a second one would fight it for',
           'the network filter and the device list. Stop the other one, or use the session it already',
           'serves.',

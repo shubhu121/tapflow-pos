@@ -5512,8 +5512,12 @@ describe('pickAndroidBackend', () => {
     expect(pickAndroidBackend('39021FDH2003ZZ', { TAPFLOW_ANDROID_BACKEND: 'grpc' })).toBe('grpc')
   })
 
-  it('defaults an emulator-* serial to grpc when unset', () => {
-    expect(pickAndroidBackend('emulator-5556', {})).toBe('grpc')
+  it('defaults an emulator-* serial to grpc when unset on macOS', () => {
+    expect(pickAndroidBackend('emulator-5556', {}, 'darwin')).toBe('grpc')
+  })
+
+  it('defaults an emulator-* serial to scrcpy when unset on a host without the encoder', () => {
+    expect(pickAndroidBackend('emulator-5556', {}, 'linux')).toBe('scrcpy')
   })
 
   it('defaults a real-device serial to scrcpy when unset', () => {

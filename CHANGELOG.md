@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **tapflow installs on Linux and Windows.** `npm install -g tapflow` failed on both with `EBADPLATFORM`, because the iOS agent is a macOS-only package and was a required dependency. It is an optional dependency now, and the CLI loads it only on a Mac. On Linux and Windows npm skips it, so Android, the relay and the dashboard install and run without Xcode anywhere in the team.
+- **Android emulators on Linux and Windows stream through scrcpy from the start.** The agent used to try the Mac's host encoder first, fail to start it, and only then fall back. It now picks the backend by host. Device audio is still Mac-only.
+- **An agent on Linux or Windows keeps its machine awake, identifies itself, and reports memory pressure.** It holds a `systemd-inhibit` lock on Linux (where systemd is installed, and says so in its log when it cannot) and a Windows power request on Windows, reads `/etc/machine-id` or the registry's `MachineGuid` so the relay can tell two hosts apart, and reports pressure from PSI (or from how much memory is left), so a boot waits on a host that is out of memory instead of starting one.
+- **The rathole tunnel client runs on Windows (x64).**
+
+### Changed
+
+- **Messages no longer say "this Mac" on a Linux or Windows host.** The reasons a boot is held back, the relay banner and the `tapflow init` prompts name the machine instead.
+- **The emulator's gRPC port is found on every host.** The discovery directory was macOS's; it now follows the emulator's own rule for each platform (`%LOCALAPPDATA%\Temp` on Windows, `$XDG_RUNTIME_DIR` on Linux), and every directory a host could have written to is searched.
+
 ### Fixed
 
 - **On Android, Bring device online waits until the device has a network again.** The button showed the device online about two seconds before its network was back, so a request made right away failed. Taking the device offline waits in the same way. The wait is at most five seconds. If the device still has a network five seconds after going offline, tapflow says it could not confirm the change. Update the agent on the Mac.

@@ -18,7 +18,7 @@ vi.mock('child_process', () => ({
 vi.mock('../sdk', () => ({ getEmulatorPath: () => '/fake/emulator', getAdbPath: () => '/fake/adb' }))
 
 import { spawn, spawnSync } from 'child_process'
-import { buildEmulatorArgs, EmulatorLauncher, findEmulatorPid, probeEmulator, stopEmulatorProcess } from '../EmulatorLauncher'
+import { buildEmulatorArgs, defaultGpuMode, EmulatorLauncher, findEmulatorPid, probeEmulator, stopEmulatorProcess } from '../EmulatorLauncher'
 
 describe('buildEmulatorArgs', () => {
   it('includes -no-audio by default (audio off — video path unchanged)', () => {
@@ -78,8 +78,16 @@ describe('EmulatorLauncher.launch', () => {
 
   it('hands buildEmulatorArgs output to the spawned process, options included', () => {
     new EmulatorLauncher().launch('Pixel', 8554, { wipeData: true })
-    expect(argvOf()).toEqual(buildEmulatorArgs('Pixel', 8554, { wipeData: true }))
+    expect(argvOf()).toEqual(buildEmulatorArgs('Pixel', 8554, { wipeData: true, gpu: defaultGpuMode() }))
     expect(argvOf()).toContain('-wipe-data')
+  })
+
+  it('launches with the GPU mode this host needs, and an explicit one wins', () => {
+    new EmulatorLauncher().launch('Pixel', 8554)
+    expect(argvOf()[argvOf().indexOf('-gpu') + 1]).toBe(defaultGpuMode())
+    vi.mocked(spawn).mockClear()
+    new EmulatorLauncher().launch('Pixel', 8554, { gpu: 'off' })
+    expect(argvOf()[argvOf().indexOf('-gpu') + 1]).toBe('off')
   })
 
   // Named separately from the case above because they fail to different mutations: dropping `opts`
@@ -246,5 +254,73 @@ describe('findEmulatorPid', () => {
     findEmulatorPid('Pixel.7')
     const pattern = (vi.mocked(spawnSync).mock.calls[0]?.[1] as string[])[1]
     expect(pattern).toContain('Pixel\\.7')
+  })
+})
+
+describe('defaultGpuMode', () => {
+  const none = () => false
+
+  it('uses the host GPU on macOS and Windows', () => {
+    expect(defaultGpuMode('darwin', {}, none)).toBe('host')
+    expect(defaultGpuMode('win32', {}, none)).toBe('host')
+  })
+
+  it('uses the host GPU on Linux when a render node exists', () => {
+    expect(defaultGpuMode('linux', {}, () => true)).toBe('host')
+  })
+
+  it('falls back to software rendering without one, display variable or not', () => {
+    expect(defaultGpuMode('linux', {}, none)).toBe('swiftshader_indirect')
+    expect(defaultGpuMode('linux', { DISPLAY: ':0' }, none)).toBe('swiftshader_indirect')
+    expect(defaultGpuMode('linux', { WAYLAND_DISPLAY: 'wayland-0' }, none)).toBe('swiftshader_indirect')
+  })
+
+  it('is overridden by TAPFLOW_ANDROID_GPU', () => {
+    expect(defaultGpuMode('linux', { TAPFLOW_ANDROID_GPU: 'angle_indirect' }, none)).toBe('angle_indirect')
+    expect(defaultGpuMode('darwin', { TAPFLOW_ANDROID_GPU: 'off' }, none)).toBe('off')
+  })
+})
+
+describe('probeEmulator on Windows', () => {
+  const win = (result: { status: number | null; stdout?: string; error?: Error }) => ({
+    platform: 'win32' as const,
+    run: vi.fn(() => result) as never,
+  })
+
+  it('finds the emulator by its command line, a quoted name included', () => {
+    const deps = win({ status: 0, stdout: '4321\t"C:\\emu\\qemu-system-x86_64.exe" -avd "Pixel 7" -no-window\r\n' })
+    expect(probeEmulator('Pixel 7', deps)).toEqual({ state: 'running', pid: 4321 })
+  })
+
+  it('matches an emulator started as @Name', () => {
+    const deps = win({ status: 0, stdout: '77\tqemu-system-x86_64.exe @Pixel -no-snapshot\r\n' })
+    expect(probeEmulator('Pixel', deps)).toEqual({ state: 'running', pid: 77 })
+  })
+
+  it('does not match a longer AVD name', () => {
+    const deps = win({ status: 0, stdout: '4321\tqemu-system-x86_64.exe -avd Pixel_8\r\n' })
+    expect(probeEmulator('Pixel', deps)).toEqual({ state: 'gone' })
+  })
+
+  it('reads no output with a clean exit as "gone"', () => {
+    expect(probeEmulator('Pixel', win({ status: 0, stdout: '' }))).toEqual({ state: 'gone' })
+  })
+
+  it('reads a query that could not run, or failed, as "unknown"', () => {
+    expect(probeEmulator('Pixel', win({ status: null, stdout: '', error: new Error('ENOENT') }))).toEqual({ state: 'unknown' })
+    expect(probeEmulator('Pixel', win({ status: 1, stdout: '' }))).toEqual({ state: 'unknown' })
+  })
+
+  it('asks PowerShell for qemu processes through an encoded command', () => {
+    const deps = win({ status: 0, stdout: '' })
+    probeEmulator('Pixel', deps)
+    const [file, args] = (deps.run as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [string, string[]]
+    expect(file).toBe('powershell.exe')
+    expect(args).toContain('-EncodedCommand')
+    const script = Buffer.from(args[args.length - 1]!, 'base64').toString('utf16le')
+    expect(script).toContain('Win32_Process')
+    expect(script).toContain('qemu*')
+    // Redirected stdout is the console code page unless the script says otherwise.
+    expect(script).toContain('[Console]::OutputEncoding=[System.Text.Encoding]::UTF8')
   })
 })

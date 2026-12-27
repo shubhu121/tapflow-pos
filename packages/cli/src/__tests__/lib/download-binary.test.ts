@@ -34,12 +34,14 @@ describe('resolveRatholeTarget', () => {
     ['linux', 'amd64', { platform: 'linux', arch: 'x64' }],
     ['linux', 'arm64', { platform: 'linux', arch: 'arm64' }],
     ['linux', 'aarch64', { platform: 'linux', arch: 'arm64' }],
+    ['win32', 'x64', { platform: 'win32', arch: 'x64' }],
+    ['win32', 'x86_64', { platform: 'win32', arch: 'x64' }],
   ] as const)('normalizes %s/%s', (platform, arch, expected) => {
     expect(resolveRatholeTarget(platform, arch)).toEqual(expected)
   })
 
-  it.each(['win32', 'freebsd'])('rejects unsupported platform %s', (platform) => {
-    expect(() => resolveRatholeTarget(platform, 'x64')).toThrow(/only supported on macOS and Linux/)
+  it.each(['freebsd'])('rejects unsupported platform %s', (platform) => {
+    expect(() => resolveRatholeTarget(platform, 'x64')).toThrow(/supported on macOS, Linux and Windows/)
   })
 
   it.each([
@@ -47,6 +49,7 @@ describe('resolveRatholeTarget', () => {
     ['linux', 'armv7l'],
     ['linux', 'riscv64'],
     ['darwin', 'ia32'],
+    ['win32', 'arm64'],
   ] as const)('rejects unsupported arch %s/%s', (platform, arch) => {
     expect(() => resolveRatholeTarget(platform, arch)).toThrow(/Unsupported architecture/)
   })
@@ -67,8 +70,11 @@ describe('cachedBinaryPath', () => {
     expect(cachedBinaryPath('linux', 'aarch64')).toBe('/home/user/.tapflow/bin/rathole-linux-aarch64')
     expect(cachedBinaryPath('linux', 'arm64')).toBe('/home/user/.tapflow/bin/rathole-linux-aarch64')
   })
+  it('windows x64 is an .exe', () => {
+    expect(cachedBinaryPath('win32', 'x64')).toBe('/home/user/.tapflow/bin/rathole-win32-x86_64.exe')
+  })
   it('throws on unsupported platform or architecture', () => {
-    expect(() => cachedBinaryPath('win32', 'x64')).toThrow(/only supported on macOS and Linux/)
+    expect(() => cachedBinaryPath('freebsd', 'x64')).toThrow(/supported on macOS, Linux and Windows/)
     expect(() => cachedBinaryPath('linux', 'riscv64')).toThrow(/Unsupported architecture/)
   })
 })
@@ -83,12 +89,13 @@ describe('releaseUrl', () => {
     ['linux', 'x86_64', `${base}/rathole-x86_64-unknown-linux-gnu.zip`],
     ['linux', 'arm64', `${base}/rathole-aarch64-unknown-linux-musl.zip`],
     ['linux', 'aarch64', `${base}/rathole-aarch64-unknown-linux-musl.zip`],
+    ['win32', 'x64', `${base}/rathole-x86_64-pc-windows-msvc.zip`],
   ] as const)('selects the v0.5.0 release asset for %s/%s', (platform, arch, expected) => {
     expect(releaseUrl(platform, arch)).toBe(expected)
   })
 
   it('rejects unsupported platform or architecture', () => {
-    expect(() => releaseUrl('win32', 'x64')).toThrow(/only supported on macOS and Linux/)
+    expect(() => releaseUrl('freebsd', 'x64')).toThrow(/supported on macOS, Linux and Windows/)
     expect(() => releaseUrl('linux', 'armv7l')).toThrow(/Unsupported architecture/)
   })
 })
@@ -116,7 +123,7 @@ describe('downloadBinary', () => {
 
   it('rejects unsupported platform or architecture before touching the filesystem', async () => {
     vi.mocked(fs.existsSync).mockReturnValue(true)
-    await expect(downloadBinary('win32', 'x64')).rejects.toThrow(/only supported on macOS and Linux/)
+    await expect(downloadBinary('freebsd', 'x64')).rejects.toThrow(/supported on macOS, Linux and Windows/)
     await expect(downloadBinary('linux', 'riscv64')).rejects.toThrow(/Unsupported architecture/)
     expect(fs.existsSync).not.toHaveBeenCalled()
   })
@@ -146,6 +153,18 @@ describe('extractZip', () => {
   it('unzip 실패 시 에러', async () => {
     vi.mocked(spawn).mockReturnValue(mockSpawnProc(1) as never)
     await expect(extractZip('/tmp/rathole.zip', '/tmp/out')).rejects.toThrow(/unzip/)
+  })
+
+  it('extracts the Windows build with tar, which Windows has instead of unzip', async () => {
+    vi.mocked(spawn).mockReturnValue(mockSpawnProc(0) as never)
+    const result = await extractZip('/tmp/rathole.zip', '/home/user/.tapflow/bin/rathole-win32-x86_64.exe')
+    expect(spawn).toHaveBeenCalledWith('tar', ['-xf', '/tmp/rathole.zip', '-C', '/home/user/.tapflow/bin', 'rathole.exe'])
+    expect(fs.renameSync).toHaveBeenCalledWith(
+      '/home/user/.tapflow/bin/rathole.exe',
+      '/home/user/.tapflow/bin/rathole-win32-x86_64.exe'
+    )
+    expect(fs.chmodSync).not.toHaveBeenCalled()
+    expect(result).toBe('/home/user/.tapflow/bin/rathole-win32-x86_64.exe')
   })
 
   it('rejects with an actionable message when unzip is not installed', async () => {

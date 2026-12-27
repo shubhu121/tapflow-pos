@@ -157,12 +157,12 @@ importers:
       '@tapflowio/android-agent':
         specifier: workspace:*
         version: link:../android-agent
+      '@tapflowio/audiotap-helper':
+        specifier: workspace:*
+        version: link:../audiotap-helper
       '@tapflowio/flow-runner':
         specifier: workspace:*
         version: link:../flow-runner
-      '@tapflowio/ios-agent':
-        specifier: workspace:*
-        version: link:../ios-agent
       '@tapflowio/relay':
         specifier: workspace:*
         version: link:../relay
@@ -175,6 +175,10 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    optionalDependencies:
+      '@tapflowio/ios-agent':
+        specifier: workspace:*
+        version: link:../ios-agent
     devDependencies:
       '@tapflowio/protocol':
         specifier: workspace:*

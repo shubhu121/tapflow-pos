@@ -173,7 +173,7 @@ describe('cmdRelayStart', () => {
     expect(line).not.toContain(`wss://${displayHost}:4000`)
   })
 
-  it('Connect Mac agents 안내에 --token PAT와 발급처가 포함됨', async () => {
+  it('Connect agents 안내에 --token PAT와 발급처가 포함됨', async () => {
     await cmdRelayStart({})
     const out = output.join('\n')
     expect(out).toContain('--token <agent-PAT>')

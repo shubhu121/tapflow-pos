@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach, afterAll } from 'vitest'
 import os from 'os'
 import fs from 'fs'
 import path from 'path'
@@ -13,6 +13,10 @@ const tool = (name: string, body: string) => {
   fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   return file
 }
+/** One `/proc/pressure/memory` reading: the share of the last ten seconds tasks spent stalled on memory. */
+const PSI = (some: string, full: string) =>
+  `some avg10=${some} avg60=0.00 avg300=0.00 total=0\nfull avg10=${full} avg60=0.00 avg300=0.00 total=0\n`
+
 const VM_STAT_OUT = [
   'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
   'Pages active:           100.',
@@ -114,6 +118,9 @@ describe('createResourceSampler', () => {
   })
 
   describe('getMemoryUsage', () => {
+    // The vm_stat path is macOS's; Linux reads /proc/meminfo instead (its own describe below).
+    beforeEach(() => { vi.spyOn(os, 'platform').mockReturnValue('darwin') })
+
     it('vm_stat 파싱 성공 시 active+wired+compressed 기반 memUsedMB 반환', async () => {
       vi.spyOn(os, 'totalmem').mockReturnValue(16 * 1024 * 1024 * 1024)
       const vmStat = tool('vm_stat_ok', `printf '${VM_STAT_OUT}\\n'`)
@@ -176,10 +183,69 @@ describe('createResourceSampler', () => {
       expect(await createResourceSampler({ sysctl: path.join(dir, 'no-such-tool') }).getMemoryPressure()).toBeUndefined()
     })
 
-    it('does not ask outside macOS, where the key does not exist', async () => {
+    it('does not ask sysctl off macOS, where the key does not exist', async () => {
       vi.spyOn(os, 'platform').mockReturnValue('linux')
-      // A stand-in that would answer if asked: the undefined has to come from not asking.
-      expect(await createResourceSampler({ sysctl: tool('sysctl_would_answer', 'echo 1') }).getMemoryPressure()).toBeUndefined()
+      // A stand-in that would answer `critical` if asked; a quiet PSI reading says the answer came from the files.
+      const sysctl = tool('sysctl_would_answer', 'echo 4')
+      const readText = vi.fn(async () => PSI('0.00', '0.00'))
+      expect(await createResourceSampler({ sysctl, readText }).getMemoryPressure()).toBe('normal')
+    })
+  })
+
+  describe('on Linux', () => {
+    const MEMINFO = 'MemTotal:       16000000 kB\nMemFree:         2000000 kB\nMemAvailable:    4000000 kB\n'
+
+    beforeEach(() => { vi.spyOn(os, 'platform').mockReturnValue('linux') })
+
+    it('reads what MemAvailable says can still be handed out', async () => {
+      const readText = vi.fn(async (file: string) => (file === '/proc/meminfo' ? MEMINFO : null))
+      const { memUsedMB, memTotalMB } = await createResourceSampler({ readText }).getMemoryUsage()
+      expect(memTotalMB).toBe(Math.round(16000000 / 1024))
+      expect(memUsedMB).toBe(Math.round((16000000 - 4000000) / 1024))
+    })
+
+    it('falls back to MemFree when the kernel does not report MemAvailable', async () => {
+      const readText = vi.fn(async () => 'MemTotal:       16000000 kB\nMemFree:         2000000 kB\n')
+      const { memUsedMB } = await createResourceSampler({ readText }).getMemoryUsage()
+      expect(memUsedMB).toBe(Math.round((16000000 - 2000000) / 1024))
+    })
+
+    it('reads memory pressure from PSI', async () => {
+      const at = (some: string, full: string) => createResourceSampler({
+        readText: async (file: string) => (file === '/proc/pressure/memory' ? PSI(some, full) : MEMINFO),
+      })
+      expect(await at('0.00', '0.00').getMemoryPressure()).toBe('normal')
+      expect(await at('12.00', '0.00').getMemoryPressure()).toBe('warn')
+      expect(await at('30.00', '6.00').getMemoryPressure()).toBe('critical')
+    })
+
+    it('judges by what is left when the kernel reports no PSI', async () => {
+      const at = (availableKb: number) => createResourceSampler({
+        readText: async (file: string) => (file === '/proc/meminfo'
+          ? `MemTotal:       16000000 kB\nMemAvailable:    ${availableKb} kB\n`
+          : null),
+      })
+      expect(await at(4_000_000).getMemoryPressure()).toBe('normal')   // 25%
+      expect(await at(1_400_000).getMemoryPressure()).toBe('warn')     // 8.75%
+      expect(await at(400_000).getMemoryPressure()).toBe('critical')   // 2.5%
+    })
+
+    it('gives no reading when neither file can be read', async () => {
+      expect(await createResourceSampler({ readText: async () => null }).getMemoryPressure()).toBeUndefined()
+    })
+  })
+
+  describe('on Windows', () => {
+    beforeEach(() => { vi.spyOn(os, 'platform').mockReturnValue('win32') })
+
+    it('judges pressure by how much memory is free', async () => {
+      vi.spyOn(os, 'totalmem').mockReturnValue(16 * 1024 * 1024 * 1024)
+      vi.spyOn(os, 'freemem').mockReturnValue(8 * 1024 * 1024 * 1024)
+      expect(await createResourceSampler().getMemoryPressure()).toBe('normal')
+      vi.spyOn(os, 'freemem').mockReturnValue(1024 * 1024 * 1024)
+      expect(await createResourceSampler().getMemoryPressure()).toBe('warn')
+      vi.spyOn(os, 'freemem').mockReturnValue(512 * 1024 * 1024)
+      expect(await createResourceSampler().getMemoryPressure()).toBe('critical')
     })
   })
 })

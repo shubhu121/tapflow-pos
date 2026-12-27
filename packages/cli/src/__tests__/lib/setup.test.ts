@@ -7,7 +7,7 @@ vi.mock('@clack/prompts', () => ({
   text: vi.fn(),
   isCancel: vi.fn(() => false),
 }))
-vi.mock('@tapflowio/ios-agent', () => ({
+vi.mock('@tapflowio/audiotap-helper', () => ({
   isAudioSupported: vi.fn(() => true),
   requestAudioPermission: vi.fn(),
 }))

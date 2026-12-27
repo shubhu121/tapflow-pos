@@ -195,9 +195,9 @@ const EVICTION_GRACE_MS = 60_000
 
 /** The prose on a refused boot. Clients act on `reason`; this is for the person reading a log. */
 const BOOT_REFUSAL_MESSAGES: Record<BootRefusalReason, string> = {
-  'host-booting': 'Another device is still booting on this Mac. Try again once it has settled.',
-  'host-memory-critical': 'This Mac is critically short of memory. Try again once it has recovered.',
-  'host-at-capacity': 'This Mac already runs as many automation devices as it allows, and all of them are in use.',
+  'host-booting': 'Another device is still booting on the machine that runs it. Try again once it has settled.',
+  'host-memory-critical': 'The machine that runs the device is critically short of memory. Try again once it has recovered.',
+  'host-at-capacity': 'This machine already runs as many automation devices as it allows, and all of them are in use.',
 }
 
 // Messages that only agents are allowed to send. Authenticated browser sockets
@@ -2713,7 +2713,7 @@ export class RelayServer {
             type: 'device:boot-error', sessionId: fx.sessionId, requestId: fx.requestId,
             message: fx.why === 'replaced'
               ? 'Replaced by a newer boot request for this session'
-              : 'The viewer left while this boot was waiting its turn on this Mac',
+              : 'The viewer left while this boot was waiting its turn on this machine',
           })
           break
         case 'log':

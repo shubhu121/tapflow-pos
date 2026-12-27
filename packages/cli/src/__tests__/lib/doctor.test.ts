@@ -182,7 +182,17 @@ describe('runDoctorChecks', () => {
     const result = await runDoctorChecks()
     const portCheck = result.common.find((c) => c.label === 'Port 4000')
     expect(portCheck?.ok).toBe(false)
-    expect(portCheck?.detail).toBe('Port 4000 is already in use. Run: lsof -ti:4000 | xargs kill')
+    expect(portCheck?.detail).toBe('Port 4000 is already in use. Find what holds it: ss -ltnp | grep :4000')
+  })
+
+  it('names a command the host holding the port actually has', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    mockPortAvailable(false)
+    mockExecSync.mockImplementation(() => { throw new Error('not found') })
+
+    const result = await runDoctorChecks()
+    expect(result.common.find((c) => c.label === 'Port 4000')?.detail)
+      .toBe('Port 4000 is already in use. Find what holds it: netstat -ano | findstr :4000')
   })
 
   it('booted 시뮬레이터가 있으면 이름 포함', async () => {

@@ -8,14 +8,18 @@ export const RATHOLE_VERSION = 'v0.5.0'
 
 const CACHE_DIR = path.join(os.homedir(), '.tapflow', 'bin')
 
-export type RatholePlatform = 'darwin' | 'linux'
+export type RatholePlatform = 'darwin' | 'linux' | 'win32'
 export type RatholeArch = 'x64' | 'arm64'
 
 export function resolveRatholeTarget(platform: string, arch: string): { platform: RatholePlatform; arch: RatholeArch } {
-  if (platform !== 'darwin' && platform !== 'linux') {
-    throw new Error(`rathole tunnel is only supported on macOS and Linux (got "${platform}")`)
+  if (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32') {
+    throw new Error(`rathole tunnel is supported on macOS, Linux and Windows (got "${platform}")`)
   }
   if (arch === 'arm64' || arch === 'aarch64') {
+    // rathole v0.5.0 ships one Windows build, x86_64.
+    if (platform === 'win32') {
+      throw new Error(`Unsupported architecture "${arch}" for rathole on Windows (supported: x64/x86_64)`)
+    }
     return { platform, arch: 'arm64' }
   }
   if (arch === 'x64' || arch === 'x86_64' || arch === 'amd64') {
@@ -26,10 +30,10 @@ export function resolveRatholeTarget(platform: string, arch: string): { platform
 
 export function cachedBinaryPath(platform: string, arch: string): string {
   const target = resolveRatholeTarget(platform, arch)
-  const a = target.platform === 'linux'
-    ? (target.arch === 'arm64' ? 'aarch64' : 'x86_64')
-    : target.arch
-  return path.join(CACHE_DIR, `rathole-${target.platform}-${a}`)
+  const a = target.platform === 'darwin'
+    ? target.arch
+    : (target.arch === 'arm64' ? 'aarch64' : 'x86_64')
+  return path.join(CACHE_DIR, `rathole-${target.platform}-${a}${target.platform === 'win32' ? '.exe' : ''}`)
 }
 
 export function releaseUrl(platform: string, arch: string): string {
@@ -38,6 +42,9 @@ export function releaseUrl(platform: string, arch: string): string {
   if (target.platform === 'darwin') {
     // v0.5.0 has no aarch64-apple-darwin build — use x86_64 on Apple silicon via Rosetta 2.
     return `${base}/rathole-x86_64-apple-darwin.zip`
+  }
+  if (target.platform === 'win32') {
+    return `${base}/rathole-x86_64-pc-windows-msvc.zip`
   }
   // rathole v0.5.0 ships gnu for Linux x86_64 and musl for Linux aarch64.
   const a = target.arch === 'arm64' ? 'aarch64' : 'x86_64'
@@ -88,7 +95,13 @@ export function extractZip(zipPath: string, outPath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const outDir = path.dirname(outPath)
     fs.mkdirSync(outDir, { recursive: true })
-    const proc = spawn('unzip', ['-o', '-j', zipPath, 'rathole', '-d', outDir])
+    // The Windows archive holds `rathole.exe`, and Windows has no `unzip`; bsdtar has shipped with it
+    // since Windows 10 1803 and reads zip files.
+    const windows = path.extname(outPath).toLowerCase() === '.exe'
+    const member = windows ? 'rathole.exe' : 'rathole'
+    const proc = windows
+      ? spawn('tar', ['-xf', zipPath, '-C', outDir, member])
+      : spawn('unzip', ['-o', '-j', zipPath, member, '-d', outDir])
     let stderr = ''
     let settled = false
     proc.stderr?.on('data', (d: Buffer) => { stderr += d.toString() })
@@ -97,7 +110,9 @@ export function extractZip(zipPath: string, outPath: string): Promise<string> {
       settled = true
       reject(
         err.code === 'ENOENT'
-          ? new Error('unzip is required to extract rathole (install unzip and retry)')
+          ? new Error(windows
+            ? 'tar is required to extract rathole (Windows 10 1803 and later include it)'
+            : 'unzip is required to extract rathole (install unzip and retry)')
           : err,
       )
     })
@@ -105,15 +120,16 @@ export function extractZip(zipPath: string, outPath: string): Promise<string> {
       if (settled) return
       settled = true
       if (code !== 0) {
-        reject(new Error(`unzip failed (code ${code}): ${stderr}`))
+        reject(new Error(`${windows ? 'tar' : 'unzip'} failed (code ${code}): ${stderr}`))
         return
       }
-      // unzip extracts as 'rathole', rename to target path
-      const extracted = path.join(outDir, 'rathole')
+      // The archive holds one member, extracted under its own name and renamed to the target path.
+      const extracted = path.join(outDir, member)
       if (extracted !== outPath) {
         fs.renameSync(extracted, outPath)
       }
-      fs.chmodSync(outPath, 0o755)
+      // An .exe needs no mode bit, and Windows has no chmod to set one with.
+      if (!windows) fs.chmodSync(outPath, 0o755)
       resolve(outPath)
     })
   })

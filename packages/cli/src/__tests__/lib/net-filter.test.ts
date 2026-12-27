@@ -5,7 +5,7 @@ vi.mock('node:fs')
 vi.mock('node:net')
 vi.mock('@clack/prompts', () => ({ confirm: vi.fn(), text: vi.fn(), isCancel: vi.fn(() => false) }))
 // Off, so the audio step neither prompts nor fires a real macOS permission request from a test run.
-vi.mock('@tapflowio/ios-agent', () => ({ isAudioSupported: vi.fn(() => false), requestAudioPermission: vi.fn() }))
+vi.mock('@tapflowio/audiotap-helper', () => ({ isAudioSupported: vi.fn(() => false), requestAudioPermission: vi.fn() }))
 
 import { execFileSync, execSync, spawn, spawnSync } from 'node:child_process'
 import { accessSync, chmodSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'

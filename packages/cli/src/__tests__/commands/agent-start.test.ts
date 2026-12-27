@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 import type { AgentConnectOpts } from '@tapflowio/agent-core'
 
 vi.mock('node:child_process')
-vi.mock('@tapflowio/ios-agent', () => ({ requestAudioPermission: vi.fn(), isAudioSupported: vi.fn(() => true) }))
+// Loaded by `registerAgentPlatforms` on a Mac, where it would otherwise register the real iOS
+// platform over the fakes below. Its audio helpers now come from `@tapflowio/audiotap-helper`.
+vi.mock('@tapflowio/ios-agent', () => ({}))
+vi.mock('@tapflowio/audiotap-helper', () => ({ requestAudioPermission: vi.fn(), isAudioSupported: vi.fn(() => true) }))
 vi.mock('@tapflowio/android-agent', () => ({}))
 // The singleton claim is a real socket held for the life of the process, so one claim inside a vitest
 // worker would refuse every later test in the file. These tests are about connecting and about the

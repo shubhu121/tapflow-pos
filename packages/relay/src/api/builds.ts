@@ -232,12 +232,9 @@ export function findAapt(): string | null {
   }
 
   // PATH fallback — relay 프로세스가 ANDROID_HOME을 상속받지 못한 경우
-  // Windows has no `which`.
-  if (process.platform === 'win32') return findOnPath('aapt')
-  const which = spawnSync('which', ['aapt'], { encoding: 'utf8' })
-  if (which.status === 0) return (which.stdout as string).trim()
-
-  return null
+  // `findOnPath` on every host: `which` does not exist on Windows, and a minimal Linux image may not
+  // carry it either.
+  return findOnPath('aapt')
 }
 
 /** Extract APK metadata via `aapt dump badging`. aaptFound=false means build-tools (aapt) is missing — extraction is impossible. */

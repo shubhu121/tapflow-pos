@@ -199,9 +199,9 @@ interface Waiter {
 /** What a refused boot tells the calling agent, per `BootRefusalReason`: a reason added to the union is a compile
  *  error here until it has words. */
 const BOOT_REFUSALS: Record<BootRefusalReason, string> = {
-  'host-booting': 'another device is still booting on this Mac. Call boot_device again in about 30 seconds.',
-  'host-memory-critical': 'this Mac is critically short of memory. Call boot_device again in about a minute, or stop a device you no longer need.',
-  'host-at-capacity': 'this Mac already runs as many automation devices as it allows, and all are in use. Call boot_device again once one is released, or use a device that is already up.',
+  'host-booting': 'another device is still booting on the machine that runs it. Call boot_device again in about 30 seconds.',
+  'host-memory-critical': 'that machine is critically short of memory. Call boot_device again in about a minute, or stop a device you no longer need.',
+  'host-at-capacity': 'this machine already runs as many automation devices as it allows, and all are in use. Call boot_device again once one is released, or use a device that is already up.',
 }
 
 /**
@@ -1137,7 +1137,7 @@ export class TapflowClient {
       if (typeof reason === 'string') {
         const known = Object.hasOwn(BOOT_REFUSALS, reason) ? reason as BootRefusalReason : null
         throw new AdmissionRefusedError(
-          `boot refused (${reason}): ${known ? BOOT_REFUSALS[known] : 'this Mac is not taking boots right now. Call boot_device again in about a minute.'}`,
+          `boot refused (${reason}): ${known ? BOOT_REFUSALS[known] : 'this machine is not taking boots right now. Call boot_device again in about a minute.'}`,
           known ?? 'unrecognised-refusal',
         )
       }

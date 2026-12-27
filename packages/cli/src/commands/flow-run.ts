@@ -94,12 +94,12 @@ const MAX_PARALLEL = 16
 
 /** What the run is waiting for, as the log line says it. */
 const ADMISSION_WAITS: Record<AdmissionReason, string> = {
-  'host-booting': 'another device is booting on this Mac',
-  'host-memory-critical': 'this Mac is critically short of memory',
-  'host-at-capacity': 'every automation device this Mac allows is in use',
-  'agent-resources-exhausted': 'the Mac is over its CPU or memory limit',
+  'host-booting': 'another device is booting on the same machine',
+  'host-memory-critical': 'that machine is critically short of memory',
+  'host-at-capacity': 'every automation device that machine allows is in use',
+  'agent-resources-exhausted': 'that machine is over its CPU or memory limit',
   'all-held': 'every device of this platform is in use',
-  'unrecognised-refusal': 'the relay is holding boots on this Mac',
+  'unrecognised-refusal': 'the relay is holding boots on that machine',
 }
 
 class FlowRunEnvironmentError extends Error {}

@@ -446,13 +446,34 @@ interface PointerControl {
 }
 
 // Video backend per device: emulators (serial `emulator-*`) default to the gRPC host-encode path
-// (bypasses the guest SW H.264 encoder); real devices use scrcpy, which ScrcpySession pins to the device's
-// software encoder (OMX.google.h264.encoder), not its hardware one.
+// (bypasses the guest SW H.264 encoder) on a host that can run its encoder, and to scrcpy everywhere
+// else; real devices always use scrcpy, which ScrcpySession pins to the device's software encoder
+// (OMX.google.h264.encoder), not its hardware one.
 // `TAPFLOW_ANDROID_BACKEND=scrcpy|grpc` overrides either way.
-export function pickAndroidBackend(serial: string, env: NodeJS.ProcessEnv = process.env): 'grpc' | 'scrcpy' {
+export function pickAndroidBackend(
+  serial: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): 'grpc' | 'scrcpy' {
   if (env.TAPFLOW_ANDROID_BACKEND === 'scrcpy') return 'scrcpy'
   if (env.TAPFLOW_ANDROID_BACKEND === 'grpc') return 'grpc'
-  return serial.startsWith('emulator-') ? 'grpc' : 'scrcpy'
+  if (!serial.startsWith('emulator-')) return 'scrcpy'
+  return platform === 'darwin' ? 'grpc' : 'scrcpy'
+}
+
+/**
+ * Whether an emulator on this host can stream over gRPC at all. The capture half of that path pipes
+ * frames into the macOS VideoToolbox encoder shipped in `bin/`, which no other host can run, so
+ * everywhere else an emulator streams through scrcpy — chosen up front rather than by failing to
+ * spawn an encoder and falling back. `TAPFLOW_ANDROID_BACKEND` still overrides both ways.
+ */
+export function grpcEmulatorBackendAvailable(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (env.TAPFLOW_ANDROID_BACKEND === 'scrcpy') return false
+  if (env.TAPFLOW_ANDROID_BACKEND === 'grpc') return true
+  return platform === 'darwin'
 }
 
 export interface AndroidAgentOptions {
@@ -1761,10 +1782,6 @@ export class AndroidAgent implements DeviceAgent, NetworkControlCapability {
     })
   }
 
-  private forceScrcpy(): boolean {
-    return process.env.TAPFLOW_ANDROID_BACKEND === 'scrcpy'
-  }
-
   private useGrpc(serial: string): boolean {
     return pickAndroidBackend(serial) === 'grpc'
   }
@@ -2539,8 +2556,8 @@ export class AndroidAgent implements DeviceAgent, NetworkControlCapability {
       // Whether this call started the emulator. Lean mode is applied only then; see `reconcileLean`.
       let launched = false
       if (target.status !== 'booted' || fullErase) {
-        // One unique gRPC port per emulator (undefined when forced to scrcpy → no `-grpc`).
-        const grpcPort = this.forceScrcpy() ? undefined : await this.pickFreeGrpcPort()
+        // One unique gRPC port per emulator (undefined when this host streams through scrcpy → no `-grpc`).
+        const grpcPort = grpcEmulatorBackendAvailable() ? await this.pickFreeGrpcPort() : undefined
         state.grpcPort = grpcPort ?? null
         // The port probe is an await, and the launch below is destructive now that it can carry
         // `-wipe-data`. A `device:shutdown` landing in that gap used to reach a harmless relaunch;

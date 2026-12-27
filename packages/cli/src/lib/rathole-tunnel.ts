@@ -81,6 +81,12 @@ function stopOrphanedClients(): void {
   try {
     listing = execFileSync('ps', ['-Ao', 'pid=,command='], { encoding: 'utf-8' })
   } catch {
+    // Windows has no `ps`, so an orphan left by a crash cannot be found here. Say so rather than
+    // quietly skipping it: two clients holding the same token take turns forwarding the tunnel, which
+    // is the state this function exists to prevent.
+    if (process.platform === 'win32') {
+      console.warn('  ⚠  Cannot look for an orphaned tunnel client on Windows. If a previous tapflow tunnel is still running, stop its rathole.exe before starting a new one.')
+    }
     return
   }
   const commands = new Map<number, string>()

@@ -32,7 +32,7 @@
       "scope": "always",
       "interval": { "const": "RESOURCE_REPORT_INTERVAL_MS", "file": "packages/agent-core/src/utils/resources.ts" },
       "spawns": { "base": 2 },
-      "conditional": "`vm_stat` and `sysctl`, asynchronous, 1 s timeout each.",
+      "conditional": "macOS: `vm_stat` and `sysctl`, asynchronous, 1 s timeout each. Linux: `/proc/meminfo` and `/proc/pressure/memory` file reads. Windows: no process.",
       "measured": "4 ms of event loop when they were synchronous (contributing/agent-event-loop-blocking.md); not measured since.",
       "countTest": "packages/agent-core/src/__tests__/periodicSpawns.test.ts"
     },

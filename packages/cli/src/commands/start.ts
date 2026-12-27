@@ -3,8 +3,8 @@ import type { TunnelRuntime } from '@tapflowio/relay'
 import { AgentRegistry } from '@tapflowio/agent-core'
 import { describeConnectError } from '@tapflowio/flow-runner'
 import path from 'path'
-import { requestAudioPermission, isAudioSupported } from '@tapflowio/ios-agent'
-import '@tapflowio/android-agent'
+import { requestAudioPermission, isAudioSupported } from '@tapflowio/audiotap-helper'
+import { registerAgentPlatforms } from '../lib/platforms.js'
 import { banner, createSpinner, step, warn } from '../lib/print.js'
 import { startConfiguredTunnel, tunnelExitHandlers, tunnelRuntimeFor } from '../lib/tunnel-runner.js'
 import { refuseUnlessBindable } from '../lib/port-available.js'
@@ -19,6 +19,7 @@ const RELAY_PORT = config.local.port
 
 export async function cmdStart(opts: StartOptions): Promise<void> {
   assertInstallDir()
+  await registerAgentPlatforms()
   const explicit = opts.platform
 
   let platformsToRun: string[]
@@ -117,7 +118,7 @@ export async function cmdStart(opts: StartOptions): Promise<void> {
   if (tunnelPort !== undefined) step(`Tunnel clients connect to 127.0.0.1:${tunnelPort}`)
   // Setup is refused to anything arriving through the tunnel, so the public URL cannot be where it starts.
   const setupLines = publicUrl && !isInitialized()
-    ? [`First run: create the admin account on this Mac — open ${httpScheme}://localhost:${RELAY_PORT} here, or run \`tapflow admin init\`.`]
+    ? [`First run: create the admin account on this machine — open ${httpScheme}://localhost:${RELAY_PORT} here, or run \`tapflow admin init\`.`]
     : []
 
   // ── 4. Agent availability check ───────────────────────────────────────────
@@ -127,7 +128,7 @@ export async function cmdStart(opts: StartOptions): Promise<void> {
       ...(publicUrl ? [`Public : ${publicUrl}`] : []),
       ...setupLines,
       'No agent environment detected — running relay only.',
-      `Connect a Mac agent:  tapflow agent start --relay ${wsScheme}://${agentConnectHost}:${RELAY_PORT} --token <agent-PAT>`,
+      `Connect an agent on another machine:  tapflow agent start --relay ${wsScheme}://${agentConnectHost}:${RELAY_PORT} --token <agent-PAT>`,
       `  Issue an 'agent'-scope token in the dashboard (Settings → Tokens).`,
       'Press Ctrl+C to stop.',
     ])

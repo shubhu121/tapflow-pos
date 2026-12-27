@@ -5,7 +5,9 @@ description: "What the relay host, the machine that runs the devices and a teamm
 
 # Requirements
 
-tapflow has three parts, and they can run on separate machines or on one: the relay (the tapflow server that serves the dashboard), the tapflow agent on the machine that runs the devices (a Mac, or a Linux or Windows PC for Android only), and the browser a teammate opens the dashboard in.
+tapflow has three parts, and they can run on separate machines or on one: the relay (the tapflow server that serves the dashboard), the tapflow agent on the machine that runs the devices (a Mac for iOS and Android, a Linux or Windows PC for Android only), and the browser a teammate opens the dashboard in.
+
+tapflow installs on all three systems. The iOS agent is an optional dependency, so npm and pnpm skip it on Linux and Windows: an install there carries the relay, the dashboard and Android.
 
 ## Relay {#relay-server}
 
@@ -32,22 +34,26 @@ The tapflow agent starts the simulators and emulators and streams them to the re
 
 ### Windows (Android only) {#windows}
 
-If you use only Android emulators, the agent can also run on Windows. Windows is community-supported: the maintainers do not test on it.
+Android runs on Windows without a Mac, and without Xcode anywhere in the team.
 
 - An x64 PC. The Android Emulator does not run on Windows on Arm, so `tapflow setup android` refuses to set up Android there.
 - `tapflow setup android` installs a JDK, the Android SDK and the AVDs, and checks hardware acceleration. The AVDs use an `x86_64` system image.
 - `tapflow doctor` looks for the SDK in `ANDROID_HOME`, `ANDROID_SDK_ROOT` and `%LOCALAPPDATA%\Android\Sdk`.
-- The encoder a Mac uses for the Android stream does not run on Windows, so the agent streams through its fallback path there. Starting and streaming an emulator on Windows has not been verified.
+- Emulators stream through scrcpy, because the encoder a Mac uses for the Android stream does not run on Windows. Device audio is not captured there.
+- While an agent runs it holds a Windows power request, so the PC does not sleep in the middle of a session.
+- The rathole tunnel client runs on Windows too. It unpacks with `tar`, which Windows 10 1803 and later include. Windows has no `ps`, so the client cannot clear a tunnel left running by a crash the way it does on macOS and Linux: if a previous tunnel is still alive, stop its `rathole.exe` before starting a new one. The command says so when it cannot look.
 
 ### Linux (Android only) {#linux}
 
-If you use only Android emulators, the agent can also run on Linux. Linux is community-supported: the maintainers do not test on it.
+Android runs on Linux without a Mac, and without Xcode anywhere in the team.
 
 - An x64 PC. Google's Android SDK does not ship an emulator package for Linux arm64, so `tapflow setup android` stops on arm64 unless the emulator is already installed.
 - `tapflow setup android` installs a JDK, the Android SDK and the AVDs, and checks KVM hardware acceleration. It needs `unzip` to extract the command-line tools. The AVDs use an `x86_64` system image.
 - The SDK goes to `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Android/Sdk` when neither is set. `tapflow doctor` looks in the same places.
 - KVM is needed for useful emulator acceleration. Setup reports whether it is available and what to check when it is not.
-- The encoder a Mac uses for the Android stream does not run on Linux, so the agent streams through its fallback path there. Starting and streaming an emulator on Linux has not been verified.
+- Emulators stream through scrcpy, as on Windows. Device audio is not captured there.
+- On a host with no GPU render node (`/dev/dri/renderD*`), the agent starts emulators with software rendering (`-gpu swiftshader_indirect`) instead of failing to create a host GL context. A display variable alone does not count: Xvfb, VNC and X-forwarding all set one over a machine with no GPU. `TAPFLOW_ANDROID_GPU` overrides the choice.
+- While an agent runs it holds a `systemd-inhibit` lock, so the machine does not idle-sleep in the middle of a session. On a host without `systemd-inhibit` the agent says so in its log and holds nothing.
 
 ## Browser {#dashboard}
 

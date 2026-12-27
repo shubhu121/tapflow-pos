@@ -1,18 +1,20 @@
 ---
 title: Quick Start
-description: The operator's tutorial. Install tapflow on one Mac, create the admin account, upload the build you already have and tap its screen for the first time. Ends with inviting a teammate and sending them the dashboard address.
+description: The operator's tutorial. Install tapflow on the machine that runs your devices — a Mac for iOS and Android, a Linux or Windows PC for Android — create the admin account, upload the build you already have and tap its screen for the first time. Ends with inviting a teammate and sending them the dashboard address.
 ---
 
 <a id="first-time-setup"></a>
 
 # Quick Start
 
-Install tapflow on one Mac and test your app in the browser. In the last step, you can invite teammates to test the same build.
+Install tapflow on the machine that will run your devices and test your app in the browser. In the last step, you can invite teammates to test the same build.
 
 If someone on your team has already sent you an invite link, go to [For teammates](/get-started/teammates) instead.
 
+**No Mac?** Run it on Linux or Windows: `tapflow setup android`, then `tapflow start --platform android`. Everything below works the same, minus the iOS steps. Xcode is only needed for iOS simulators, so a team without a Mac tests Android.
+
 ::: info Before you begin
-- **An Apple silicon (M-series) Mac** — required for iOS. An Intel Mac cannot run iOS simulators with tapflow. Android emulators also run on an Intel Mac, but tapflow is not tested there.
+- **The machine that runs the devices** — an Apple silicon (M-series) Mac for iOS and Android, or an x64 Linux or Windows PC for Android only. An Intel Mac cannot run iOS simulators with tapflow; Android emulators also run on an Intel Mac, but tapflow is not tested there.
 - **A macOS version tapflow is tested on** — tapflow does not check the version, but only the macOS and Xcode versions in [Requirements](/operate/requirements) are tested.
 - **[Node.js](https://nodejs.org/) 22.14 or later** — install it before you install tapflow.
 - **An Apple account (iOS only)** — needed to download Xcode from the App Store or from Apple's developer site. If Xcode isn't installed, `tapflow setup` offers to open the App Store in step 2.
@@ -40,13 +42,15 @@ pnpm add -g tapflow
 
 ## 2. Set up the environment {#_2-set-up-the-environment}
 
-On the Mac that will run your simulators and emulators, run:
+On the machine that will run your simulators and emulators, run:
 
 ```sh
 tapflow setup
 ```
 
-Without an argument, setup prepares iOS. It also includes Android when the Android tools are already installed, and asks **Also set up Android? (adb not found)** when they are missing. To set up one platform only, run `tapflow setup ios` or `tapflow setup android` instead.
+Without an argument, setup prepares iOS on a Mac. It also includes Android when the Android tools are already installed, and asks **Also set up Android? (adb not found)** when they are missing. To set up one platform only, run `tapflow setup ios` or `tapflow setup android` instead.
+
+On Linux and Windows, run `tapflow setup android`. It installs a JDK, the Android SDK and the AVDs, and reports whether hardware acceleration (KVM on Linux, WHPX or Hyper-V on Windows) is available. Nothing needs administrator rights on Linux; on Windows the JDK install may raise its own prompt.
 
 When Android is included, the Android SDK tools and packages are installed and their licenses accepted for you. Setup asks before it installs Homebrew, the JDK, an iOS simulator runtime and the network filter, before the Xcode steps that need administrator access, before it requests audio permission, and before it creates Android emulators.
 
@@ -70,13 +74,13 @@ tapflow init
 
 ## 4. Start the relay and agent {#_4-start-the-relay-agent}
 
-On the same Mac, run:
+On the same machine, run:
 
 ```sh
 tapflow start
 ```
 
-If you set up Android only, run `tapflow start --platform android` instead: without Xcode the `ios` agent fails, and `start` ends before the `android` agent connects.
+If you set up Android only, run `tapflow start --platform android` instead: on a Mac without Xcode the `ios` agent fails, and `start` ends before the `android` agent connects. On Linux and Windows that is the command to use.
 
 It prints the install, config and data paths first, then a banner like the one below once the relay and the agents are ready. The `ios` agent starts first and needs Xcode, and the `android` agent starts too when `adb` is on `PATH`.
 

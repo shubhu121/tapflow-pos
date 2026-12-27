@@ -92,6 +92,7 @@ describe('RatholeTunnel', () => {
       ['linux', 'arm64', '/home/user/.tapflow/bin/rathole-linux-aarch64'],
       ['darwin', 'arm64', '/home/user/.tapflow/bin/rathole-darwin-arm64'],
       ['darwin', 'x64', '/home/user/.tapflow/bin/rathole-darwin-x64'],
+      ['win32', 'x64', '/home/user/.tapflow/bin/rathole-win32-x86_64.exe'],
     ] as const)('downloads and spawns the %s/%s client binary', async (platform, arch, binaryPath) => {
       setHost(platform, arch)
       vi.mocked(downloadBinary).mockResolvedValue(binaryPath)
@@ -109,10 +110,10 @@ describe('RatholeTunnel', () => {
       expect(result.publicUrl).toBe('https://vps.example.com')
     })
 
-    it.each(['win32', 'freebsd'])('rejects unsupported host platform %s before downloading or spawning', async (platform) => {
+    it.each(['freebsd'])('rejects unsupported host platform %s before downloading or spawning', async (platform) => {
       setHost(platform, 'x64')
       const tunnel = new RatholeTunnel(BASE_OPTS)
-      await expect(tunnel.start(PORTS)).rejects.toThrow(/only supported on macOS and Linux/)
+      await expect(tunnel.start(PORTS)).rejects.toThrow(/supported on macOS, Linux and Windows/)
       expect(downloadBinary).not.toHaveBeenCalled()
       expect(spawn).not.toHaveBeenCalled()
     })

@@ -109,7 +109,9 @@ export async function cmdRelayStart(opts: RelayStartOptions): Promise<void> {
     ...(publicUrl && !isInitialized()
       ? [`First run: create the admin account on this machine — open ${httpScheme}://localhost:${port} here, or run \`tapflow admin init\`.`]
       : []),
-    `Connect Mac agents:  tapflow agent start --relay ${wsScheme}://${agentConnectHost}:${port} --token <agent-PAT>`,
+    // The prefix is long on purpose: `banner` wraps at 72 columns, and a shorter one moves the break
+    // into the middle of `--token <agent-PAT>`.
+    `Connect an agent on another machine:  tapflow agent start --relay ${wsScheme}://${agentConnectHost}:${port} --token <agent-PAT>`,
     `  Issue an 'agent'-scope token in the dashboard (Settings → Tokens).`,
     'Press Ctrl+C to stop.',
   ])

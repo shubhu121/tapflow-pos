@@ -2,7 +2,6 @@ import { execSync, spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, win32 } from 'node:path'
-import { LeanStore } from '@tapflowio/ios-agent'
 import { androidSdkCandidates as hostSdkCandidates, findOnPath, hostExecutableName, NODE_REQUIREMENT, nodeCanOpenDatabase } from '@tapflowio/agent-core/utils'
 import {
   isFilterEnforcing, isNetFilterCurrent, isNewer, readNetFilterState, removalSteps, shellQuote, shippedHookPath,
@@ -39,12 +38,12 @@ export async function runDoctorChecks(platform?: string, opts: { lean?: boolean 
 
   return {
     common: [checkNodeVersion(), await checkPort(4000)],
-    ios: wantIos ? buildIosChecks(isMac, opts.lean ?? false) : null,
+    ios: wantIos ? await buildIosChecks(isMac, opts.lean ?? false) : null,
     android: wantAndroid ? [...buildAndroidChecks(resolveAdb()), checkAndroidLeanMode(opts.lean ?? false)] : null,
   }
 }
 
-function buildIosChecks(isMac: boolean, lean: boolean): DoctorCheck[] {
+async function buildIosChecks(isMac: boolean, lean: boolean): Promise<DoctorCheck[]> {
   if (!isMac) {
     return [{ label: 'iOS', ok: false, warn: true, detail: 'iOS testing requires macOS.' }]
   }
@@ -77,7 +76,7 @@ function buildIosChecks(isMac: boolean, lean: boolean): DoctorCheck[] {
   }
   // Read once and shared: both checks below need the list, and each read is an `xcrun` round trip.
   const simulators = listSimulators()
-  return [checkXcode(xcodeApp), checkSimctl(), checkBootedSimulator(simulators), ...buildNetFilterChecks(), checkNetworkHook(), checkHookSymbols(), checkLeanMode(lean, simulators)]
+  return [checkXcode(xcodeApp), checkSimctl(), checkBootedSimulator(simulators), ...buildNetFilterChecks(), checkNetworkHook(), checkHookSymbols(), await checkLeanMode(lean, simulators)]
 }
 
 /**
@@ -502,13 +501,16 @@ function checkBootedSimulator(allDevices: Simulator[] | null): DoctorCheck {
  * which is from the agent booting it until the agent shuts it down — and past that when a run ended
  * without the shutdown, until the next connect puts it back.
  */
-function checkLeanMode(lean: boolean, simulators: Simulator[] | null): DoctorCheck {
+async function checkLeanMode(lean: boolean, simulators: Simulator[] | null): Promise<DoctorCheck> {
   // Devices by the service tier their marker records: Lean mode's own, or `slim` from a run that asked for it.
   const byTier = new Map<string, number>()
   try {
     // The host directory outlives `simctl delete`, so a marker for a device that is gone is not counted.
     // With no list at all this counts nothing: that failure is the Simulator check's to report.
     const exists = new Set((simulators ?? []).map((d) => d.udid))
+    // Imported here, not at module load: the package is macOS-only and is an optional dependency,
+    // so on Linux and Windows it is not installed at all.
+    const { LeanStore } = await import('@tapflowio/ios-agent')
     const store = new LeanStore()
     for (const udid of store.applied().filter((u) => exists.has(u))) {
       const name = store.currentTier(udid).name
@@ -553,12 +555,19 @@ function checkNodeVersion(): DoctorCheck {
   }
 }
 
+/** How to see what holds a port on this host. */
+function portInUseHint(port: number): string {
+  if (process.platform === 'win32') return `netstat -ano | findstr :${port}`
+  if (process.platform === 'linux') return `ss -ltnp | grep :${port}`
+  return `lsof -ti:${port}`
+}
+
 async function checkPort(port: number): Promise<DoctorCheck> {
   const ok = await isPortAvailable(port)
   return {
     label: `Port ${port}`,
     ok,
-    detail: ok ? undefined : `Port ${port} is already in use. Run: lsof -ti:${port} | xargs kill`,
+    detail: ok ? undefined : `Port ${port} is already in use. Find what holds it: ${portInUseHint(port)}`,
   }
 }
 
